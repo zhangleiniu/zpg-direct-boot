@@ -1,0 +1,4 @@
+#!/system/bin/sh
+# Goes in /system/su.d/, where SuperSU runs it as root at boot. Fallback only: normally /system/bin/mssconfig
+# has already started boot.sh by now, which leaves the /dev/.zpg_run marker.
+[ -f /data/zpg/boot.sh ] && [ ! -e /dev/.zpg_run ] && /system/xbin/setsid /system/bin/sh /data/zpg/boot.sh >/data/zpg/boot.log 2>&1 </dev/null &

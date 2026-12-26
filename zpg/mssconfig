@@ -1,0 +1,9 @@
+#!/system/bin/sh
+# Goes in /system/bin/mssconfig. Sony's init has a mss_update service (class core, root, oneshot) pointing at this path,
+# but the file does not exist on this device. Using it gets us running about 9 s after kernel start, about 3 s earlier
+# than SuperSU's su.d. Delete this file to fall back to the su.d hook (50zpg).
+D=/data/zpg
+[ -f $D/boot.sh ] && [ -f $D/enabled -o -f $D/once ] || exit 0
+/system/xbin/supolicy --live "permissive init" >/dev/null 2>&1   # SuperSU has not patched the policy yet, so the init domain cannot run programs from /data
+$D/zpgd held 0; [ $? -le 1 ] || exit 0                           # still not allowed to run: leave it to su.d
+exec /system/xbin/setsid /system/bin/sh $D/boot.sh early >$D/boot.log 2>&1 </dev/null

@@ -1,0 +1,167 @@
+diff --git a/audio/drivers/opensl.c b/audio/drivers/opensl.c
+index ec7b5c4..37e9fe9 100644
+--- a/audio/drivers/opensl.c
++++ b/audio/drivers/opensl.c
+@@ -15,6 +15,9 @@
+  */
+ 
+ #include <SLES/OpenSLES.h>
++#ifdef HAVE_ZPG
++#include <SLES/OpenSLES_Android.h>
++#endif
+ #ifdef ANDROID
+ #include <SLES/OpenSLES_Android.h>
+ #endif
+diff --git a/frontend/drivers/platform_unix.c b/frontend/drivers/platform_unix.c
+index e4ffe0f..01e74c7 100644
+--- a/frontend/drivers/platform_unix.c
++++ b/frontend/drivers/platform_unix.c
+@@ -2563,6 +2563,9 @@ static void frontend_unix_exec(const char *path, bool should_load_content)
+ 
+    strlcpy(newargv[0], path, _len);
+ 
++#ifdef HAVE_ZPG
++   _exit(42);
++#endif
+    execv(path, newargv);
+ }
+ 
+diff --git a/gfx/video_driver.c b/gfx/video_driver.c
+index 7917922..959f759 100644
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -98,6 +98,9 @@ static const video_display_server_t dispserv_null = {
+ };
+ 
+ static const gfx_ctx_driver_t *gfx_ctx_gl_drivers[] = {
++#ifdef HAVE_ZPG
++   &gfx_ctx_zpg,
++#endif
+ #if defined(ORBIS)
+    &orbis_ctx,
+ #endif
+diff --git a/gfx/video_driver.h b/gfx/video_driver.h
+index ca6434c..201e48b 100644
+--- a/gfx/video_driver.h
++++ b/gfx/video_driver.h
+@@ -1378,6 +1378,7 @@ extern const gfx_ctx_driver_t gfx_ctx_x;
+ extern const gfx_ctx_driver_t gfx_ctx_vk_x;
+ extern const gfx_ctx_driver_t gfx_ctx_drm;
+ extern const gfx_ctx_driver_t gfx_ctx_go2_drm;
++extern const gfx_ctx_driver_t gfx_ctx_zpg;
+ extern const gfx_ctx_driver_t gfx_ctx_mali_fbdev;
+ extern const gfx_ctx_driver_t gfx_ctx_vivante_fbdev;
+ extern const gfx_ctx_driver_t gfx_ctx_android;
+diff --git a/griffin/griffin.c b/griffin/griffin.c
+index b4942b3..dafeea8 100644
+--- a/griffin/griffin.c
++++ b/griffin/griffin.c
+@@ -715,12 +715,17 @@ INPUT
+ #endif
+ #endif
+ 
+-#if defined(__linux__) && !defined(ANDROID)
++#if defined(__linux__) && !defined(ANDROID) && !defined(HAVE_ZPG)
+ #include "../input/common/linux_common.c"
+ #include "../input/drivers/linuxraw_input.c"
+ #include "../input/drivers_joypad/linuxraw_joypad.c"
+ #endif
+ 
++#ifdef HAVE_ZPG
++#include "../../zpg/zpg_input.c"
++#include "../../zpg/zpg_ctx.c"
++#endif
++
+ #ifdef HAVE_X11
+ #include "../input/drivers/x11_input.c"
+ #endif
+diff --git a/input/input_driver.c b/input/input_driver.c
+index beba85e..471ffa4 100644
+--- a/input/input_driver.c
++++ b/input/input_driver.c
+@@ -223,6 +223,9 @@ static hid_driver_t null_hid = {
+ #endif
+ 
+ input_device_driver_t *joypad_drivers[] = {
++#ifdef HAVE_ZPG
++   &zpg_joypad,
++#endif
+ #ifdef HAVE_XINPUT
+    &xinput_joypad,
+ #endif
+@@ -259,7 +262,7 @@ input_device_driver_t *joypad_drivers[] = {
+ #ifdef HAVE_UDEV
+    &udev_joypad,
+ #endif
+-#if defined(__linux) && !defined(ANDROID)
++#if defined(__linux) && !defined(ANDROID) && !defined(HAVE_ZPG)
+    &linuxraw_joypad,
+ #endif
+ #ifdef HAVE_PARPORT
+@@ -300,6 +303,9 @@ input_device_driver_t *joypad_drivers[] = {
+ };
+ 
+ input_driver_t *input_drivers[] = {
++#ifdef HAVE_ZPG
++   &input_zpg,
++#endif
+ #ifdef ORBIS
+    &input_ps4,
+ #endif
+@@ -360,7 +366,7 @@ input_driver_t *input_drivers[] = {
+ #ifdef HAVE_UDEV
+    &input_udev,
+ #endif
+-#if defined(__linux__) && !defined(ANDROID)
++#if defined(__linux__) && !defined(ANDROID) && !defined(HAVE_ZPG)
+    &input_linuxraw,
+ #endif
+ #if defined(HAVE_COCOA) || defined(HAVE_COCOATOUCH) || defined(HAVE_COCOA_METAL)
+diff --git a/input/input_driver.h b/input/input_driver.h
+index 3b54a0f..45b01d2 100644
+--- a/input/input_driver.h
++++ b/input/input_driver.h
+@@ -1194,6 +1194,8 @@ extern input_driver_t input_gx;
+ extern input_driver_t input_wiiu;
+ extern input_driver_t input_xinput;
+ extern input_driver_t input_uwp;
++extern input_driver_t input_zpg;
++extern input_device_driver_t zpg_joypad;
+ extern input_driver_t input_linuxraw;
+ extern input_driver_t input_udev;
+ extern input_driver_t input_cocoa;
+diff --git a/menu/menu_driver.c b/menu/menu_driver.c
+index a4b23c1..14f847b 100644
+--- a/menu/menu_driver.c
++++ b/menu/menu_driver.c
+@@ -1022,7 +1022,7 @@ size_t menu_display_powerstate(gfx_display_ctx_powerstate_t *powerstate,
+    enum frontend_powerstate state = FRONTEND_POWERSTATE_NONE;
+ 
+    /* Trigger an update, if required */
+-   if (menu_st->current_time_us - menu_st->powerstate_last_time_us >=
++   if (!menu_st->powerstate_last_time_us || menu_st->current_time_us - menu_st->powerstate_last_time_us >=
+          POWERSTATE_CHECK_INTERVAL)
+    {
+       menu_st->powerstate_last_time_us = menu_st->current_time_us;
+diff --git a/verbosity.c b/verbosity.c
+index faf37d9..e974a26 100644
+--- a/verbosity.c
++++ b/verbosity.c
+@@ -84,6 +84,7 @@
+ 
+ #ifdef RARCH_INTERNAL
+ #include "config.def.h"
++#include <time.h>
+ #else
+ #define DEFAULT_FRONTEND_LOG_LEVEL 1
+ #endif
+@@ -287,6 +288,9 @@ void RARCH_LOG_V(const char *tag, const char *fmt, va_list ap)
+    OutputDebugStringA(buffer);
+ #endif
+ #else /* !HAVE_QT && !__WINRT__ */
++#ifdef HAVE_ZPG
++   if (fp) { struct timespec zt; clock_gettime(7 /* BOOTTIME */, &zt); fprintf(fp, "%ld.%02ld ", (long)zt.tv_sec, zt.tv_nsec / 10000000L); }
++#endif
+ #if TARGET_OS_MAC /* any apple variant: macOS, iOS, tvOS, ... */
+    char *buffer = NULL;
+    va_list ap_cp;
